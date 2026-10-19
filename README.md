@@ -289,34 +289,38 @@ The `granola-backup` module exports verified, dated snapshots using the same
 `backup_storage.py` publication scheme as the other backup services. The default
 `csv` source works with a Basic/Free account and requires no API key.
 
-### Free account: obtain the official export
+### Free account: obtain the official export (CSV/ZIP)
 
 In Granola, open **Settings → Profile → Generate CSV**, select the workspaces,
 and wait for the email. Download using the same Granola account, then place the
-CSV in `granola-backup/imports/`. Export generation is manual; this service does
+CSV or the original downloaded ZIP in `granola-backup/imports/` (no manual extraction
+needed). Export generation is manual; this service does
 not request exports, retrieve email, or automate the Granola browser session.
 Granola currently allows one export every 24 hours and download links expire
 after 24 hours. The export includes owned notes with summaries, including history
 older than 30 days. Deleted notes, notes without summaries and other people's
 notes are excluded by Granola. This is an export archive, not a live cloud mirror.
 
-Use one combined CSV for all selected workspaces. The importer chooses the newest
-CSV by file modification time (filename breaks ties), nonrecursively. Copy files
-with a temporary extension, then rename to `.csv` after the copy finishes. Keep
+Use one combined CSV for all selected workspaces, or a ZIP containing exactly one
+CSV. ZIPs with multiple CSV files are rejected explicitly. The importer chooses
+the newest CSV/ZIP by file modification time (filename breaks ties),
+nonrecursively. Copy files with a temporary extension, then rename to `.csv` or
+`.zip` after the copy finishes. Keep
 original downloads: retention only prunes published snapshots, not the imports.
 
 All original columns and the byte-for-byte CSV are retained. Title, AI summary,
 and complete transcript columns are required. Personal notes are extracted when
 a recognized or explicitly mapped column exists; missing personal notes produce
-an explicit manifest warning, never fabricated text. Their presence in Granola's
-CSV still needs verification against a real export. The CSV transcript is preserved
+an explicit manifest warning, never fabricated text. The real official export was validated on 2026-10-19: its `notes` column contains
+personal notes and `document_created` supplies the creation date. An empty
+`notes` cell is preserved as an empty personal note. The CSV transcript is preserved
 verbatim; the importer cannot add speaker/timestamp metadata absent from the source.
 Attachments, embedded remote assets, deleted notes, revisions and Granola Chat
 history are not exported. Links in summaries stay links, not downloaded assets.
 
 Header aliases ignore case, spaces and underscores. Typical aliases are `Title`,
 `Summary`/`AI Summary`, `Transcript`, `Private Notes`/`Personal Notes`, `ID`,
-`Created At` and `URL`. Unknown or ambiguous required columns fail with an error;
+`Created At`/`document_created`, `notes` (personal notes), and `URL`. Unknown or ambiguous required columns fail with an error;
 set exact names using `GRANOLA_CSV_TITLE_COLUMN`, `GRANOLA_CSV_SUMMARY_COLUMN`,
 `GRANOLA_CSV_TRANSCRIPT_COLUMN`, `GRANOLA_CSV_PRIVATE_COLUMN`,
 `GRANOLA_CSV_ID_COLUMN`, `GRANOLA_CSV_CREATED_COLUMN`, `GRANOLA_CSV_URL_COLUMN`.
@@ -330,7 +334,7 @@ changed and no source ID exists, inspect missing-ID warnings before allowing rem
 python3 -m venv /tmp/syncer-granola-venv
 /tmp/syncer-granola-venv/bin/python -m pip install -r granola-backup/requirements.txt
 mkdir -p granola-backup/imports
-# Place the original export CSV in that directory, then:
+# Place the original export ZIP or CSV in that directory, then:
 /tmp/syncer-granola-venv/bin/python setup/run-granola.py --check-access
 /tmp/syncer-granola-venv/bin/python setup/run-granola.py --once
 /tmp/syncer-granola-venv/bin/python setup/run-granola.py --verify
@@ -364,14 +368,16 @@ mounted read-only. With no CSV it records a failed run and retries next cycle;
 health remains failing until an import succeeds. For an immediate import after
 placing a new CSV, restart only `granola-backup`. Optional `--once` exits after one
 run even through the container entrypoint. Memory is capped at 256 MiB without
-swap and file logs rotate at 5 MB × 3 files. The CSV size limit defaults to 32 MiB;
-raise it with an appropriate memory limit for larger exports.
+swap and file logs rotate at 5 MB × 3 files. The CSV size limit defaults to 32 MiB for both the input file and the decompressed
+CSV inside a ZIP; raise it with an appropriate memory limit for larger exports.
+ZIP members are never extracted to their member paths.
 
 ### Snapshot integrity and coverage
 
 `granola-backup/backup/current` points to a verified snapshot under `snapshots/`:
 
-- `source.csv` in CSV mode: unchanged original export.
+- `source.csv` in CSV mode: unchanged original CSV. For ZIP inputs, `source.zip`
+  also retains the downloaded archive byte for byte.
 - `index.md`: offline directory with stable, ID-based links.
 - `notes/<id>/note.md`: personal notes, AI summary and full transcript.
 - `notes/<id>/note.json`: source note metadata and all original CSV columns.

@@ -1,10 +1,12 @@
 """Offline ingestion of Granola's official CSV export (including Basic/Free)."""
 import csv
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import shutil
+import zipfile
 
 from api import BackupError
 
@@ -25,9 +27,9 @@ ALIASES = {
     'title': ('title', 'note_title', 'meeting_title', 'document_title'),
     'summary': ('summary', 'note_summary', 'summary_markdown', 'enhanced_notes', 'ai_summary', 'ai_notes'),
     'transcript': ('transcript', 'full_transcript', 'transcription', 'meeting_transcript'),
-    'private': ('private_notes', 'private_notes_text', 'private_notes_markdown', 'personal_notes', 'user_notes', 'raw_notes'),
+    'private': ('private_notes', 'private_notes_text', 'private_notes_markdown', 'personal_notes', 'user_notes', 'raw_notes', 'notes'),
     'id': ('id', 'note_id', 'document_id', 'meeting_id'),
-    'created': ('created_at', 'created', 'date', 'meeting_date', 'start_time'),
+    'created': ('created_at', 'created', 'date', 'meeting_date', 'start_time', 'document_created'),
     'url': ('url', 'web_url', 'note_url', 'link'),
 }
 
@@ -38,10 +40,32 @@ class CSVSource:
         if not self.path.is_file() or self.path.stat().st_size > max_bytes:
             raise BackupError('Missing CSV or GRANOLA_CSV_MAX_BYTES exceeded')
         self.source_sha256 = sha256(self.path)
+        self.zip_member = None
+        self.csv_sha256 = self.source_sha256
+        if self.path.suffix.lower() == '.zip':
+            try:
+                with zipfile.ZipFile(self.path) as archive:
+                    members = [member for member in archive.infolist()
+                               if not member.is_dir() and member.filename.lower().endswith('.csv')]
+                    if len(members) != 1:
+                        raise BackupError('ZIP must contain exactly one CSV; nothing published')
+                    member = members[0]
+                    if member.file_size > max_bytes or member.flag_bits & 1:
+                        raise BackupError('ZIP CSV exceeds GRANOLA_CSV_MAX_BYTES or is encrypted')
+                    self.zip_member = member.filename
+                    csv_bytes = archive.read(member)
+                    self.csv_sha256 = hashlib.sha256(csv_bytes).hexdigest()
+            except BackupError:
+                raise
+            except (zipfile.BadZipFile, RuntimeError):
+                raise BackupError('Invalid or unreadable ZIP export') from None
+            stream_context = io.TextIOWrapper(io.BytesIO(csv_bytes), encoding='utf-8-sig', newline='')
+        else:
+            stream_context = self.path.open(encoding='utf-8-sig', newline='')
         self.notes = {}
         self.warnings = []
         csv.field_size_limit(max_bytes)
-        with self.path.open(encoding='utf-8-sig', newline='') as stream:
+        with stream_context as stream:
             reader = csv.DictReader(stream, strict=True)
             headers = reader.fieldnames or []
             if not headers or len(set(headers)) != len(headers):
@@ -105,17 +129,24 @@ class CSVSource:
         yield {'transcript': items, 'hasMore': False, 'cursor': None}
 
     def archive_source(self, staging):
-        target = staging / 'source.csv'
+        target = staging / ('source.zip' if self.zip_member is not None else 'source.csv')
         shutil.copyfile(self.path, target)
         if sha256(target) != self.source_sha256:
-            raise BackupError('CSV changed before archival')
+            raise BackupError('CSV or ZIP changed before archival')
+        if self.zip_member is not None:
+            with zipfile.ZipFile(target) as archive:
+                with archive.open(self.zip_member) as source, (staging / 'source.csv').open('wb') as destination:
+                    shutil.copyfileobj(source, destination)
+            if sha256(staging / 'source.csv') != self.csv_sha256:
+                raise BackupError('ZIP CSV checksum mismatch')
 
 
 def latest_csv(path):
     path = Path(path)
     if path.is_file():
         return path
-    candidates = list(path.glob('*.csv')) if path.is_dir() else []
+    candidates = [candidate for candidate in path.iterdir()
+                  if candidate.is_file() and candidate.suffix.lower() in {'.csv', '.zip'}] if path.is_dir() else []
     if not candidates:
-        raise BackupError('No Granola CSV export found in GRANOLA_IMPORT_DIR')
+        raise BackupError('No Granola CSV or ZIP export found in GRANOLA_IMPORT_DIR')
     return max(candidates, key=lambda p: (p.stat().st_mtime_ns, p.name))

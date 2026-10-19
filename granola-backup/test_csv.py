@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 
 import backup
 from api import BackupError
@@ -148,6 +149,61 @@ class CSVTests(unittest.TestCase):
         result = self.cli('--once')
         self.assertEqual(1, result.returncode)
         self.assertFalse((self.destination / 'current').exists())
+
+    def test_official_zip_schema_roundtrip(self):
+        self.headers = ['document_id', 'user_email', 'document_title', 'workspace_name',
+                        'document_created', 'summary', 'notes', 'transcript']
+        self.row = ['example-id', 'example@example.invalid', 'Example meeting', 'Example workspace',
+                    '2026-10-19T10:00:00Z', 'AI summary', 'Personal notes', 'Complete transcript']
+        self.write()
+        original_csv = self.path.read_bytes()
+        zipped = self.imports / 'granola-export.zip'
+        with zipfile.ZipFile(zipped, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('example-workspace.csv', original_csv)
+        self.path.unlink()
+        result = self.cli('--once')
+        self.assertEqual(0, result.returncode, result.stderr)
+        manifest = backup.verify(self.destination / 'current')
+        self.assertEqual([], manifest['warnings'])
+        self.assertEqual(zipped.read_bytes(), (self.destination / 'current' / 'source.zip').read_bytes())
+        self.assertEqual(original_csv, (self.destination / 'current' / 'source.csv').read_bytes())
+        note_id = next(iter(manifest['notes']))
+        row = json.loads((self.destination / 'current' / 'notes' / note_id / 'note.json').read_text())
+        self.assertEqual('Personal notes', row['private_notes_text'])
+        self.assertEqual('2026-10-19T10:00:00Z', row['created_at'])
+        self.assertEqual('Complete transcript', row['export_transcript'])
+
+    def test_zip_multiple_csvs_rejected(self):
+        zipped = self.imports / 'export.zip'
+        with zipfile.ZipFile(zipped, 'w') as archive:
+            archive.writestr('one.csv', self.path.read_bytes())
+            archive.writestr('two.csv', self.path.read_bytes())
+        with self.assertRaisesRegex(BackupError, 'exactly one CSV'):
+            CSVSource(zipped)
+
+    def test_invalid_zip_rejected(self):
+        zipped = self.imports / 'export.zip'
+        zipped.write_bytes(b'not a ZIP archive')
+        with self.assertRaisesRegex(BackupError, 'Invalid or unreadable ZIP'):
+            CSVSource(zipped)
+
+    def test_zip_decompressed_size_bound(self):
+        zipped = self.imports / 'export.zip'
+        with zipfile.ZipFile(zipped, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('large.csv', b'x' * 1000000)
+        self.assertLess(zipped.stat().st_size, 10000)
+        with self.assertRaisesRegex(BackupError, 'MAX_BYTES'):
+            CSVSource(zipped, max_bytes=10000)
+
+    def test_zip_member_path_never_extracted(self):
+        zipped = self.imports / 'export.zip'
+        with zipfile.ZipFile(zipped, 'w') as archive:
+            archive.writestr('../escaped.csv', self.path.read_bytes())
+        manifest = backup.snapshot(CSVSource(zipped), self.destination)
+        self.assertEqual(1, manifest['note_count'])
+        self.assertFalse((self.root / 'escaped.csv').exists())
+        self.assertFalse((self.destination / 'escaped.csv').exists())
+        backup.verify(self.destination / 'current')
 
     def test_dockerfile_payload_runs_free_import(self):
         image = self.root / 'image-app'
