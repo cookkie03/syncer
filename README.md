@@ -416,3 +416,19 @@ Official sources: [CSV export and Free history](https://docs.granola.ai/help-cen
 [note and personal-note fields](https://docs.granola.ai/api-reference/get-note),
 [transcript pagination](https://docs.granola.ai/api-reference/get-transcript),
 [MCP Free limits](https://docs.granola.ai/help-center/sharing/integrations/mcp).
+
+
+### MCP feasibility: automatic full backup on Free
+
+A live MCP test on 2026-10-19 confirmed that the connected Free account can
+retrieve recent personal notes and summaries, but the server rejects transcript
+retrieval and restricts history to 30 days. For the accessible note, personal
+notes and summary matched the verified CSV exactly. The MCP tool catalog alone
+does not establish access to every tool on the connected plan.
+
+The server advertises OAuth refresh tokens, PKCE and device authorization, so a
+dedicated autonomous client is technically plausible. Actual standalone login,
+refresh and unattended operation remain untested. Docker does not change the
+account's transcript permissions. A notes-only automatic mirror would not meet
+the required full-transcript coverage, so it has not replaced the existing
+verified archive. See [live MCP results and container architecture](granola-backup/MCP-FEASIBILITY.md).
