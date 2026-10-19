@@ -281,3 +281,132 @@ COMPOSE_PROFILES=notion bash check-health.sh
 Only the Notion service is started/rebuilt. File logs rotate under `notion-backup/logs`; health verifies a fresh completed backup, not just a successful import. Mac script tests do not establish NAS image/network/mount behavior; verify those together after deployment. No merge or deployment is implied by local success.
 
 Fonti ufficiali: [Personal Access Token](https://developers.notion.com/guides/get-started/personal-access-tokens), [Markdown API](https://developers.notion.com/reference/retrieve-page-markdown), [limiti della ricerca](https://developers.notion.com/reference/search-optimizations-and-limitations), [export del workspace](https://www.notion.com/help/export-your-content).
+
+
+## Granola backup (Basic/Free CSV or paid official API)
+
+The `granola-backup` module exports verified, dated snapshots using the same
+`backup_storage.py` publication scheme as the other backup services. The default
+`csv` source works with a Basic/Free account and requires no API key.
+
+### Free account: obtain the official export
+
+In Granola, open **Settings → Profile → Generate CSV**, select the workspaces,
+and wait for the email. Download using the same Granola account, then place the
+CSV in `granola-backup/imports/`. Export generation is manual; this service does
+not request exports, retrieve email, or automate the Granola browser session.
+Granola currently allows one export every 24 hours and download links expire
+after 24 hours. The export includes owned notes with summaries, including history
+older than 30 days. Deleted notes, notes without summaries and other people's
+notes are excluded by Granola. This is an export archive, not a live cloud mirror.
+
+Use one combined CSV for all selected workspaces. The importer chooses the newest
+CSV by file modification time (filename breaks ties), nonrecursively. Copy files
+with a temporary extension, then rename to `.csv` after the copy finishes. Keep
+original downloads: retention only prunes published snapshots, not the imports.
+
+All original columns and the byte-for-byte CSV are retained. Title, AI summary,
+and complete transcript columns are required. Personal notes are extracted when
+a recognized or explicitly mapped column exists; missing personal notes produce
+an explicit manifest warning, never fabricated text. Their presence in Granola's
+CSV still needs verification against a real export. The CSV transcript is preserved
+verbatim; the importer cannot add speaker/timestamp metadata absent from the source.
+Attachments, embedded remote assets, deleted notes, revisions and Granola Chat
+history are not exported. Links in summaries stay links, not downloaded assets.
+
+Header aliases ignore case, spaces and underscores. Typical aliases are `Title`,
+`Summary`/`AI Summary`, `Transcript`, `Private Notes`/`Personal Notes`, `ID`,
+`Created At` and `URL`. Unknown or ambiguous required columns fail with an error;
+set exact names using `GRANOLA_CSV_TITLE_COLUMN`, `GRANOLA_CSV_SUMMARY_COLUMN`,
+`GRANOLA_CSV_TRANSCRIPT_COLUMN`, `GRANOLA_CSV_PRIVATE_COLUMN`,
+`GRANOLA_CSV_ID_COLUMN`, `GRANOLA_CSV_CREATED_COLUMN`, `GRANOLA_CSV_URL_COLUMN`.
+Stable meeting IDs use a source ID/URL, or title plus creation date. Duplicate
+identities and rows with missing fields refuse publication. If titles/dates are
+changed and no source ID exists, inspect missing-ID warnings before allowing removal.
+
+### Local execution and tests without Docker
+
+```sh
+python3 -m venv /tmp/syncer-granola-venv
+/tmp/syncer-granola-venv/bin/python -m pip install -r granola-backup/requirements.txt
+mkdir -p granola-backup/imports
+# Place the original export CSV in that directory, then:
+/tmp/syncer-granola-venv/bin/python setup/run-granola.py --check-access
+/tmp/syncer-granola-venv/bin/python setup/run-granola.py --once
+/tmp/syncer-granola-venv/bin/python setup/run-granola.py --verify
+/tmp/syncer-granola-venv/bin/python setup/run-granola.py --health
+/tmp/syncer-granola-venv/bin/python -m unittest discover -s granola-backup -p 'test_*.py' -v
+```
+
+The runner loads only `GRANOLA_*` values from the project's `.env`, preserving
+explicit process overrides. It defaults to the system temporary directory under
+`syncer-granola-test/backup`, not production data. Use `--backup-dir` to select a
+specific destination. `--import-dir` can select an input file or directory locally.
+Tests generate synthetic CSVs and run an HTTP server bound only to loopback for API
+contract tests. They execute the actual shell entrypoint, CLI, watcher, healthcheck,
+and integrity verifier. Docker is not required. Only tests change the API origin;
+production credentials are sent only to the official API with redirects disabled.
+
+### Docker on NAS
+
+```sh
+mkdir -p granola-backup/imports granola-backup/backup granola-backup/logs
+docker compose --profile granola config --quiet
+docker compose --profile granola up -d --build granola-backup
+docker compose --profile granola logs --tail=60 granola-backup
+docker compose --profile granola exec -T granola-backup python3 /app/backup.py --verify
+COMPOSE_PROFILES=granola bash check-health.sh
+```
+
+Set `COMPOSE_PROFILES=granola,notion` if both optional services are enabled.
+The Granola service starts immediately and repeats every four hours. Imports are
+mounted read-only. With no CSV it records a failed run and retries next cycle;
+health remains failing until an import succeeds. For an immediate import after
+placing a new CSV, restart only `granola-backup`. Optional `--once` exits after one
+run even through the container entrypoint. Memory is capped at 256 MiB without
+swap and file logs rotate at 5 MB × 3 files. The CSV size limit defaults to 32 MiB;
+raise it with an appropriate memory limit for larger exports.
+
+### Snapshot integrity and coverage
+
+`granola-backup/backup/current` points to a verified snapshot under `snapshots/`:
+
+- `source.csv` in CSV mode: unchanged original export.
+- `index.md`: offline directory with stable, ID-based links.
+- `notes/<id>/note.md`: personal notes, AI summary and full transcript.
+- `notes/<id>/note.json`: source note metadata and all original CSV columns.
+- `notes/<id>/transcript.json`, `transcript-pages.json`, `transcript.txt`: complete
+  collected transcript and original pagination data in API mode.
+- `listing.json`, `folders.json`: collected inventory (folder list is empty in CSV mode).
+- `manifest.json`: SHA-256, sizes, counts, warnings, source hash and missing IDs.
+- `COMPLETE`: marker matching the snapshot ID.
+
+Every new snapshot is written in staging and read back before publication. HTTP,
+pagination, source mutation, schema and checksum failures preserve the previous
+`current`. A lock prevents overlapping writers. Retention keeps 14 successful
+snapshots by default. Missing previously archived notes are blocked unless
+`GRANOLA_ALLOW_MISSING=1` is explicitly configured after reviewing scope/deletions.
+A formerly nonempty transcript becoming empty also refuses publication.
+An identical CSV is verified but never republished and never refreshes snapshot
+age. Health fails after three days by default for CSV, or 12 hours for API, and
+also after the last run failed. `--health` checks publication/freshness; `--verify`
+reads all file hashes and verifies transcript/count consistency.
+
+### Optional official API mode
+
+Only Business/Enterprise accounts can use the official API. Put a **personal**
+API key in `.env` as `GRANOLA_API_KEY`, set `GRANOLA_SOURCE=api`, and optionally
+`GRANOLA_BACKUP_MAX_AGE=43200`. No desktop session cookies are used. All visible
+notes and folders are paginated without a date filter; transcripts always use
+the paginated transcript endpoint to avoid inline size limits. API JSON preserves
+speaker names, sources, labels, timestamps, attendees and calendar/folder metadata.
+Private note fields are returned only for notes owned by the key's user; absent
+or inaccessible private fields are explicitly flagged. HTTP 429/5xx and connection
+failures retry with bounded backoff. Denials and malformed responses fail closed.
+API contract tests do not establish live account access or full account coverage.
+
+Official sources: [CSV export and Free history](https://docs.granola.ai/help-center/sharing/exporting-notes),
+[API access](https://docs.granola.ai/help-center/sharing/integrations/granola-api),
+[note and personal-note fields](https://docs.granola.ai/api-reference/get-note),
+[transcript pagination](https://docs.granola.ai/api-reference/get-transcript),
+[MCP Free limits](https://docs.granola.ai/help-center/sharing/integrations/mcp).

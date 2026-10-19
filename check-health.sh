@@ -8,6 +8,9 @@ expected="caldav-backup google-contacts-backup spotify-backup todoist-backup vdi
 if [[ ",${COMPOSE_PROFILES:-}," == *,notion,* ]]; then
   expected="$expected notion-backup"
 fi
+if [[ ",${COMPOSE_PROFILES:-}," == *,granola,* ]]; then
+  expected="$expected granola-backup"
+fi
 actual="$(docker compose config --services | sort | tr '\n' ' ' | sed 's/ $//')"
 expected_sorted="$(printf '%s\n' $expected | sort | tr '\n' ' ' | sed 's/ $//')"
 if [[ "$actual" != "$expected_sorted" ]]; then
@@ -30,6 +33,9 @@ for service in $expected; do
 done
 
 # Check durable progress and coverage rather than only Python dependencies.
+if [[ ",${COMPOSE_PROFILES:-}," == *,granola,* ]]; then
+  docker compose exec -T granola-backup python /app/backup.py --health
+fi
 docker compose exec -T todoist-backup python /app/backup.py status --health
 if [[ ",${COMPOSE_PROFILES:-}," == *,notion,* ]]; then
   docker compose exec -T notion-backup python /app/backup.py --health

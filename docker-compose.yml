@@ -145,6 +145,55 @@ services:
       retries: 3
       start_period: 180m
 
+  # Granola Free: import official CSV exports. API mode requires Business/Enterprise.
+  granola-backup:
+    profiles: ["granola"]
+    build:
+      context: ./granola-backup
+    image: caldav-sync/granola-backup:local
+    restart: unless-stopped
+    mem_limit: "${GRANOLA_MEMORY_LIMIT:-256m}"
+    memswap_limit: "${GRANOLA_MEMORY_LIMIT:-256m}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    environment:
+      - GRANOLA_SOURCE=${GRANOLA_SOURCE:-csv}
+      - GRANOLA_API_KEY=${GRANOLA_API_KEY:-}
+      - GRANOLA_IMPORT_DIR=/imports
+      - GRANOLA_BACKUP_DIR=/backup
+      - GRANOLA_LOG_DIR=/logs
+      - GRANOLA_BACKUP_INTERVAL_SECONDS=${GRANOLA_BACKUP_INTERVAL_SECONDS:-14400}
+      - GRANOLA_BACKUP_RETENTION=${GRANOLA_BACKUP_RETENTION:-14}
+      - GRANOLA_BACKUP_MAX_AGE=${GRANOLA_BACKUP_MAX_AGE:-259200}
+      - GRANOLA_MAX_REQUESTS=${GRANOLA_MAX_REQUESTS:-20000}
+      - GRANOLA_API_DELAY_SECONDS=${GRANOLA_API_DELAY_SECONDS:-0.5}
+      - GRANOLA_API_TIMEOUT=${GRANOLA_API_TIMEOUT:-60}
+      - GRANOLA_API_ATTEMPTS=${GRANOLA_API_ATTEMPTS:-5}
+      - GRANOLA_ALLOW_MISSING=${GRANOLA_ALLOW_MISSING:-0}
+      - GRANOLA_CSV_MAX_BYTES=${GRANOLA_CSV_MAX_BYTES:-33554432}
+      - GRANOLA_CSV_TITLE_COLUMN=${GRANOLA_CSV_TITLE_COLUMN:-}
+      - GRANOLA_CSV_SUMMARY_COLUMN=${GRANOLA_CSV_SUMMARY_COLUMN:-}
+      - GRANOLA_CSV_TRANSCRIPT_COLUMN=${GRANOLA_CSV_TRANSCRIPT_COLUMN:-}
+      - GRANOLA_CSV_PRIVATE_COLUMN=${GRANOLA_CSV_PRIVATE_COLUMN:-}
+      - GRANOLA_CSV_ID_COLUMN=${GRANOLA_CSV_ID_COLUMN:-}
+      - GRANOLA_CSV_CREATED_COLUMN=${GRANOLA_CSV_CREATED_COLUMN:-}
+      - GRANOLA_CSV_URL_COLUMN=${GRANOLA_CSV_URL_COLUMN:-}
+      - TZ=Europe/Amsterdam
+    volumes:
+      - ./granola-backup/imports:/imports:ro
+      - ./granola-backup/backup:/backup
+      - ./granola-backup/logs:/logs
+      - ./backup_storage.py:/app/backup_storage.py:ro
+    healthcheck:
+      test: ["CMD", "python3", "/app/backup.py", "--health"]
+      interval: 5m
+      timeout: 30s
+      retries: 3
+      start_period: 10m
+
   # ── caldav-backup: backup CalDAV calendars and tasks to ICS ───────────────
   caldav-backup:
     build:

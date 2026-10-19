@@ -1,0 +1,6 @@
+backup
+logs
+state
+__pycache__
+.venv
+test_*.py

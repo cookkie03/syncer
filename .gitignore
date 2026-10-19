@@ -81,3 +81,6 @@ notes/
 personal/
 logs-vtodo/
 caldav-backup-output/
+
+# Granola exports contain private meeting data.
+granola-backup/imports/
