@@ -1,5 +1,7 @@
 # Syncer
 
+> **Granola: IN PAUSA / NON FUNZIONANTE** rispetto al backup automatico completo richiesto. Il modulo resta sperimentale e non va attivato. Vedi [stato del modulo](granola-backup/STATUS.md).
+
 Prepara credenziali e autorizzazioni su un PC con browser, copia **tutta la cartella** sul NAS e avvia i servizi con un comando:
 
 ```bash
@@ -283,7 +285,13 @@ Only the Notion service is started/rebuilt. File logs rotate under `notion-backu
 Fonti ufficiali: [Personal Access Token](https://developers.notion.com/guides/get-started/personal-access-tokens), [Markdown API](https://developers.notion.com/reference/retrieve-page-markdown), [limiti della ricerca](https://developers.notion.com/reference/search-optimizations-and-limitations), [export del workspace](https://www.notion.com/help/export-your-content).
 
 
-## Granola backup (Basic/Free CSV or paid official API)
+## Granola backup — PAUSED / NOT FUNCTIONAL
+
+**Status: paused as of 2026-10-19. Not ready for deployment.** The required full
+automatic backup has not been achieved. The CSV/ZIP importer is a verified manual
+archive path; the Free MCP denies transcripts and limits history to 30 days.
+Historical setup and test instructions below are retained for reference. Do not
+activate the service while paused. See [module status](granola-backup/STATUS.md).
 
 The `granola-backup` module exports verified, dated snapshots using the same
 `backup_storage.py` publication scheme as the other backup services. The default

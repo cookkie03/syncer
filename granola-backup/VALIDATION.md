@@ -1,5 +1,9 @@
 # Granola backup validation — 2026-10-19
 
+> **PAUSED / NOT FUNCTIONAL as a complete automatic backup.** Historical tests
+> below are retained as evidence; they do not establish readiness for deployment.
+> See [module status](STATUS.md).
+
 Branch: `codex/granola-backup`, based on `58d17a9`.
 
 ## Real Free-account export

@@ -145,7 +145,9 @@ services:
       retries: 3
       start_period: 180m
 
-  # Granola Free: import official CSV exports. API mode requires Business/Enterprise.
+  # PAUSED / NOT FUNCTIONAL: full automatic Granola backup requirement is unmet.
+  # Experimental service retained for reference; do not enable while paused.
+  # See granola-backup/STATUS.md. The opt-in profile stays disabled by default.
   granola-backup:
     profiles: ["granola"]
     build:

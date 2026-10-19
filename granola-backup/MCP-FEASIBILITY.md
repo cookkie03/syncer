@@ -1,5 +1,9 @@
 # Automatic Granola backup through MCP — live feasibility test
 
+> **PAUSED / NOT FUNCTIONAL as a complete automatic backup.** Historical tests
+> below are retained as evidence; they do not establish readiness for deployment.
+> See [module status](STATUS.md).
+
 Test date: 2026-10-19. Existing branch: `codex/granola-backup`.
 
 ## Result
