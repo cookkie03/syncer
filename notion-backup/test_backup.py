@@ -362,6 +362,16 @@ class APITests(unittest.TestCase):
         self.assertEqual(crawl.blocks_for(C),[])
         self.assertIn(C,crawl.excluded)
 
+    def test_inaccessible_parent_does_not_abort_accessible_child(self):
+        child=page(C,'Child',{'type':'page_id','page_id':P})
+        class Fake:
+            def request(self, method, path, **kwargs):
+                if path == f'/pages/{C}': return child
+                raise b.NotionHTTPError(404,path)
+        crawl=b.Crawl(Fake())
+        self.assertFalse(crawl.deleted('page',C))
+        self.assertEqual(len(crawl.warnings),1)
+
     def test_crawl_traverses_database_and_rows_not_just_search(self):
         class Fake:
             def request(self,method,path,**kwargs):

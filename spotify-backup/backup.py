@@ -205,7 +205,10 @@ def backup_liked_tracks(sp):
 
     while results:
         for item in results['items']:
-            track = item['track']
+            track = (item or {}).get('track')
+            if not track:
+                logger.warning("Skipping an unavailable liked track")
+                continue
             album = track.get('album') or {}
             tracks.append({
                 'id': track.get('id'),
@@ -241,7 +244,11 @@ def backup_saved_albums(sp):
 
     while results:
         for item in results['items']:
-            album = item['album']
+            # Spotify can return null entries for releases that are no longer available.
+            album = (item or {}).get('album')
+            if not album:
+                logger.warning("Skipping an unavailable saved album")
+                continue
             albums.append({
                 'id': album['id'],
                 'name': album['name'],

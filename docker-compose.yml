@@ -10,6 +10,7 @@ services:
     build:
       context: ./todoist-backup
     image: caldav-sync/todoist-backup:local
+    pull_policy: build
     restart: unless-stopped
     environment:
       - TODOIST_API_TOKEN=${TODOIST_API_TOKEN:-}
@@ -42,6 +43,7 @@ services:
     build:
       context: ./spotify-backup
     image: caldav-sync/spotify-backup:local
+    pull_policy: build
     restart: unless-stopped
     env_file: .env
     volumes:
@@ -69,6 +71,7 @@ services:
     build:
       context: ./vdirsyncer
     image: caldav-sync/vdirsyncer:local
+    pull_policy: build
     restart: unless-stopped
     env_file: .env
     extra_hosts:
@@ -101,6 +104,7 @@ services:
     build:
       context: ./google-calendar-backup
     image: caldav-sync/google-calendar-backup:local
+    pull_policy: build
     restart: unless-stopped
     env_file: .env
     volumes:
@@ -152,6 +156,7 @@ services:
     build:
       context: ./notion-backup
     image: caldav-sync/notion-backup:local
+    pull_policy: build
     restart: unless-stopped
     # Per-container caps for the 2 GiB NAS; equal RAM+swap prohibits swapping.
     mem_limit: "${NOTION_MEMORY_LIMIT:-256m}"
@@ -220,6 +225,7 @@ services:
     build:
       context: ./google-contacts-backup
     image: caldav-sync/google-contacts-backup:local
+    pull_policy: build
     restart: unless-stopped
     env_file: .env
     volumes:

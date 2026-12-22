@@ -224,7 +224,20 @@ class Crawl:
         parent = obj.get("parent", {})
         for parent_kind in ("block", "page", "database", "data_source"):
             parent_id = parent.get(parent_kind + "_id")
-            if parent_id and self.deleted(parent_kind, parent_id, refresh=refresh, active=active | {oid}):
+            if not parent_id:
+                continue
+            try:
+                parent_deleted = self.deleted(parent_kind, parent_id, refresh=refresh, active=active | {oid})
+            except NotionHTTPError as exc:
+                if exc.status != 404:
+                    raise
+                # The integration can read this object but not its container. Trashed
+                # descendants carry their own flag, so keep it and report the gap.
+                warning = f"Parent {parent_kind} {parent_id} is not accessible; kept its accessible children"
+                if warning not in self.warnings:
+                    self.warnings.append(warning)
+                continue
+            if parent_deleted:
                 self.exclude(oid)
                 return True
         return False

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import sys
+import traceback
 import calendar
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -402,8 +405,12 @@ class Collector:
         except (APIError, ValueError, OSError) as exc:
             status = "failed"
             error = str(exc) if isinstance(exc, (APIError, ValueError)) else "Local storage failure"
-        except Exception:
+        except Exception as exc:
             # Record unexpected failures without exposing credentials or private response text.
+            # Only the exception type and code locations are printed, never its message.
+            frames = traceback.extract_tb(exc.__traceback__)
+            where = " > ".join(f"{os.path.basename(f.filename)}:{f.lineno}" for f in frames)
+            print(f"Unexpected {type(exc).__name__} at {where}", file=sys.stderr)
             with self.store.db:
                 self.store.db.execute("UPDATE runs SET status='failed',finished_at=?,error='Unexpected collector failure' WHERE id=?",
                                       (utcnow(), self.run_id))
