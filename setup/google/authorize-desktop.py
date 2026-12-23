@@ -137,7 +137,6 @@ def main() -> int:
 
     destination = TOKEN_DIR / "google.json"
     marker = destination.with_name("google-client-id")
-    contacts_dest = TOKEN_DIR / "google_contacts.json"
 
     needs_auth = True
     if destination.exists() and not args.force:
@@ -200,8 +199,7 @@ def main() -> int:
         save_token(destination, serialized)
         marker.write_text(client["client_id"], encoding="utf-8")
         marker.chmod(0o600)
-        save_token(contacts_dest, serialized)
-        print(f"Google: unified token saved at {destination} (and mirrored to {contacts_dest})")
+        print(f"Google: unified token saved at {destination}")
     except Exception as exc:
         print(f"{name}: authorization failed: {exc}", file=sys.stderr)
         return 1

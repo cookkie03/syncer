@@ -296,7 +296,16 @@ class Crawl:
             source_id = uid(source_id)
             if source_id in active:
                 raise RuntimeError("Cyclic Notion synced block references")
-            current = self.api.request("GET", f"/blocks/{source_id}")
+            try:
+                current = self.api.request("GET", f"/blocks/{source_id}")
+            except NotionHTTPError as exc:
+                if exc.status != 404:
+                    raise
+                # The source lives where the integration has no access: keep the reference.
+                warning = f"Synced block source {source_id} is not accessible; its content was not copied"
+                if warning not in self.warnings:
+                    self.warnings.append(warning)
+                return []
             if self.deleted("block", source_id, metadata=current):
                 self.exclude(origin_id)
                 return []
@@ -453,10 +462,11 @@ def walk_files(value):
 
 def refreshed_file_url(crawl, url):
     """Re-fetch its owner if a signed URL expired during a long workspace crawl."""
+    path = urlparse(url).path
     def owners(value):
         if isinstance(value, Mapping):
             if value.get("object") in {"page", "block", "database"} and value.get("id"):
-                if url in set(walk_files(value)):
+                if any(urlparse(item).path == path for item in walk_files(value)):
                     yield value
             for item in value.values():
                 yield from owners(item)
@@ -467,11 +477,25 @@ def refreshed_file_url(crawl, url):
     candidates.sort(key=lambda obj: obj.get("object") != "block")
     for obj in candidates:
         endpoint = {"page": "pages", "block": "blocks", "database": "databases"}[obj["object"]]
-        fresh = crawl.api.request("GET", f"/{endpoint}/{obj['id']}")
+        try:
+            fresh = crawl.api.request("GET", f"/{endpoint}/{obj['id']}")
+        except RuntimeError as exc:
+            if getattr(exc, "status", None) != 404:
+                raise
+            continue
         if obj["object"] == "page":
             crawl.full_properties(fresh)
         for candidate in walk_files(fresh):
-            if urlparse(candidate).path == urlparse(url).path:
+            if urlparse(candidate).path == path:
+                return candidate
+    # Links that exist only in native markdown have no JSON owner: fetch the page again.
+    for oid, text in crawl.markdown.items():
+        if path not in text:
+            continue
+        fresh = crawl.markdown_for(oid, crawl.blocks.get(oid, []))
+        for candidate in re.findall(r'https://[^\s<>"\)]+', fresh):
+            candidate = html.unescape(candidate)
+            if urlparse(candidate).path == path:
                 return candidate
     raise RuntimeError("Unable to refresh expired attachment URL")
 

@@ -4,7 +4,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-expected="google-calendar-backup google-contacts-backup spotify-backup todoist-backup vdirsyncer"
+expected="google-calendar-backup google-contacts-backup spotify-backup todoist-backup"
 if [[ ",${COMPOSE_PROFILES:-}," == *,notion,* ]]; then
   expected="$expected notion-backup"
 fi
@@ -66,7 +66,6 @@ log_files = {
     'Google Calendar': ('google-calendar-backup/logs/google-calendar-backup.log', 24 * 3600),
     'Google Contacts': ('google-contacts-backup/logs/google-contacts-backup.log', 48 * 3600),
     'Spotify': ('spotify-backup/logs/spotify-backup.log', 24 * 3600),
-    'vdirsyncer': ('vdirsyncer/logs/vdirsyncer.log', 4 * 3600),
 }
 for service, (log_name, max_log_age) in log_files.items():
     p = Path(log_name)

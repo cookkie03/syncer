@@ -99,6 +99,17 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(downloader.call_args_list[1].args[0],fresh)
         self.assertTrue(result['files'])
 
+    def test_expired_markdown_only_attachment_is_refreshed(self):
+        url='https://prod.s3.amazonaws.com/a/file.png?X-Amz-Signature=old'
+        fresh='https://prod.s3.amazonaws.com/a/file.png?X-Amz-Signature=new'
+        crawl=fixture('[image]('+url+')')
+        crawl.api=Mock()
+        crawl.markdown_for=Mock(return_value='[image]('+fresh+')')
+        downloader=Mock(side_effect=[RuntimeError('Attachment download HTTP 403'),b'asset'])
+        result=b.snapshot(self.root,crawl,downloader=downloader)
+        self.assertEqual(downloader.call_args_list[1].args[0],fresh)
+        self.assertTrue(result['files'])
+
     def test_failed_last_run_changes_health_without_hiding_current(self):
         b.snapshot(self.root,fixture())
         self.assertTrue(b.health(self.root,60))
@@ -325,6 +336,19 @@ class APITests(unittest.TestCase):
                 raise AssertionError(f'unexpected request {path}')
         blocks=b.Crawl(Fake()).blocks_for(P,kind='page')
         self.assertEqual(blocks[0]['_children'],[child])
+
+    def test_inaccessible_synced_block_source_does_not_abort(self):
+        duplicate={'object':'block','id':C,'type':'synced_block','has_children':True,
+                   'synced_block':{'synced_from':{'type':'block_id','block_id':D}}}
+        class Fake:
+            def pages(self, method, path, **kwargs):
+                return [duplicate]
+            def request(self, method, path, **kwargs):
+                raise b.NotionHTTPError(404,path)
+        crawl=b.Crawl(Fake())
+        blocks=crawl.blocks_for(P,kind='page')
+        self.assertEqual(blocks[0]['_children'],[])
+        self.assertIn(b.uid(D),crawl.warnings[0])
 
     def test_block_children_404_requires_fresh_metadata(self):
         class Fake:

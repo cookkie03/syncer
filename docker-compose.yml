@@ -67,6 +67,8 @@ services:
 
   # ── vdirsyncer: CalDAV → Google Calendar ──────────────────────────────────
   vdirsyncer:
+    # Paused: start only with COMPOSE_PROFILES=...,vdirsyncer after mapping calendars.
+    profiles: ["vdirsyncer"]
     <<: *default-limits
     build:
       context: ./vdirsyncer
@@ -80,12 +82,11 @@ services:
     volumes:
       - ./vdirsyncer/state/config:/data/vdirsyncer
       - ./vdirsyncer/state/status:/data/status
-      - ./settings/auth/google:/data/token
+      - ./settings/auth/google:/data/token:ro
       - ./vdirsyncer/logs:/logs
       - ./settings:/app/project-settings
-      - ./setup/google:/run/syncer-google-client:ro
     environment:
-      - GOOGLE_CLIENT_JSON_FILE=/run/syncer-google-client/client_secret.json
+      - GOOGLE_CLIENT_JSON_FILE=/data/token/client_secret.json
       - GOOGLE_TOKEN_FILE=/data/token/google.json
       - LOG_DIR=/logs
       - CALENDAR_MAP_FILE=/app/project-settings/calendar-pairings.json
@@ -113,7 +114,6 @@ services:
       - ./backup_storage.py:/app/backup_storage.py:ro
       - ./settings/auth/google:/data/token:ro
       - ./settings:/app/project-settings:ro
-      - ./setup/google:/run/syncer-google-client:ro
     environment:
       - LOG_DIR=/logs
       - GOOGLE_CALENDAR_BACKUP_DIR=/backup
@@ -122,7 +122,7 @@ services:
       - GOOGLE_CALENDAR_BACKUP_ATTEMPTS=${GOOGLE_CALENDAR_BACKUP_ATTEMPTS:-3}
       - GOOGLE_CALENDAR_BACKUP_MAX_AGE=${GOOGLE_CALENDAR_BACKUP_MAX_AGE:-43200}
       - GOOGLE_CALENDAR_TOKEN_FILE=/data/token/google.json
-      - GOOGLE_CLIENT_JSON_FILE=/run/syncer-google-client/client_secret.json
+      - GOOGLE_CLIENT_JSON_FILE=/data/token/client_secret.json
     healthcheck:
       test: ["CMD", "python3", "/app/backup.py", "--health"]
       interval: 5m
@@ -234,13 +234,12 @@ services:
       - ./google-contacts-backup/logs:/logs
       - ./settings/auth/google:/data/token:ro
       - ./settings:/app/project-settings:ro
-      - ./setup/google:/run/syncer-google-client:ro
     environment:
       - LOG_DIR=/logs
       - BACKUP_DIR=/backup
       - GOOGLE_CONTACTS_SNAPSHOT_RETENTION=${GOOGLE_CONTACTS_SNAPSHOT_RETENTION:-14}
       - GOOGLE_CONTACTS_TOKEN_FILE=/data/token/google.json
-      - GOOGLE_CLIENT_JSON_FILE=/run/syncer-google-client/client_secret.json
+      - GOOGLE_CLIENT_JSON_FILE=/data/token/client_secret.json
     healthcheck:
       test: ["CMD", "python3", "-c", "import googleapiclient, vobject; print('ok')"]
       interval: 5m

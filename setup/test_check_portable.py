@@ -35,6 +35,7 @@ class PortableCheckTests(unittest.TestCase):
                     "SPOTIFY_CLIENT_SECRET=spotify-secret",
                     "SPOTIFY_REDIRECT_URI=http://127.0.0.1:9000/callback",
                     "TODOIST_API_TOKEN=todoist-test-token",
+                    "COMPOSE_PROFILES=vdirsyncer",
                 )
             ),
             encoding="utf-8",

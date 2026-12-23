@@ -69,10 +69,11 @@ class Store:
         self.object_root = Path(object_root) if object_root is not None else self.root / "objects"
         self.path = self.root / "todoist.sqlite3"
         if readonly:
-            self.db = sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)
+            self.db = sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=60)
         else:
             self.root.mkdir(parents=True, exist_ok=True)
-            self.db = sqlite3.connect(self.path)
+            # The healthcheck reads the same file; wait for it instead of failing after 5s.
+            self.db = sqlite3.connect(self.path, timeout=60)
             self.db.executescript(SCHEMA)
             self.db.execute("INSERT OR IGNORE INTO metadata VALUES('schema_version','1')")
             self.db.commit()
@@ -213,7 +214,8 @@ class Store:
             for row in self.db.execute("SELECT hash,json FROM payloads"):
                 if hashlib.sha256(row["json"].encode()).hexdigest() != row["hash"]:
                     errors.append(f"Corrupt payload: {row['hash']}")
-        for row in self.db.execute("SELECT DISTINCT hash,size FROM files WHERE status='complete'"):
+        # Fetch first so the read lock is not held while files are checked on disk.
+        for row in self.db.execute("SELECT DISTINCT hash,size FROM files WHERE status='complete'").fetchall():
             path = self.object_root / row["hash"][:2] / row["hash"]
             if not path.is_file() or path.stat().st_size != row["size"]:
                 errors.append(f"Missing or truncated object: {row['hash']}")

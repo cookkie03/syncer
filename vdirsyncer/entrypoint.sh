@@ -30,6 +30,13 @@ SYNC_INTERVAL_MINUTES="${SYNC_INTERVAL_MINUTES:-60}"
 
 # ── Render config from template ────────────────────────────────────────────
 mkdir -p "$CONFIG_DIR"
+
+# vdirsyncer rewrites its token file with Calendar scope only. Give it a private
+# copy so the shared Google token keeps every scope.
+if [ -s "$GOOGLE_TOKEN_FILE" ]; then
+  install -m 600 "$GOOGLE_TOKEN_FILE" "$CONFIG_DIR/google_token.json"
+  export GOOGLE_TOKEN_FILE="$CONFIG_DIR/google_token.json"
+fi
 python3 /app/render_config.py
 echo "[entrypoint] Config ready at $CONFIG_FILE"
 

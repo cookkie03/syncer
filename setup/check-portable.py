@@ -76,13 +76,15 @@ def check(config_only: bool = False, include_gmail: bool = False) -> list[str]:
         errors.append("Place a valid Google Desktop client JSON at settings/auth/google/client_secret.json")
         client = None
 
-    map_file = ROOT / "settings" / "calendar-pairings.json"
-    try:
-        entries = load_calendar_map(map_file)
-        if any(str(value).startswith("CHANGE_ME") for entry in entries for value in entry.values()):
-            raise ValueError("replace example placeholders")
-    except (OSError, ValueError, RuntimeError) as exc:
-        errors.append(f"Calendar map missing or invalid: {type(exc).__name__}; see README setup")
+    # vdirsyncer is paused unless its Compose profile is enabled.
+    if "vdirsyncer" in values.get("COMPOSE_PROFILES", "").split(","):
+        map_file = ROOT / "settings" / "calendar-pairings.json"
+        try:
+            entries = load_calendar_map(map_file)
+            if any(str(value).startswith("CHANGE_ME") for entry in entries for value in entry.values()):
+                raise ValueError("replace example placeholders")
+        except (OSError, ValueError, RuntimeError) as exc:
+            errors.append(f"Calendar map missing or invalid: {type(exc).__name__}; see README setup")
 
     if config_only:
         return errors
