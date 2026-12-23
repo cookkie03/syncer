@@ -58,8 +58,6 @@ class Collector:
                 status = "unavailable" if exc.status in (403, 404) else "failed"
                 if source == "native_backups" and exc.status in (400, 401):
                     status = "unavailable"
-                if source == "archived_sections" and exc.status == 400:
-                    status = "unavailable"
                 detail = str(exc)
                 if source == "native_backups" and exc.status in (400, 401, 403):
                     detail += "; automatic backups may require a paid plan or an MFA token"
@@ -163,9 +161,22 @@ class Collector:
                 self.store.set("recent_until", end.isoformat())
             start = end
 
+    def activity_floor(self):
+        """Oldest date the account plan serves in the activity log, or None if unlimited."""
+        limits = [value for _, value, _, _ in self.store.records("user_plan_limits")]
+        days = -1
+        if limits:
+            current = limits[0].get("current", limits[0])
+            days = current.get("activity_log_limit", -1)
+        # Stay one day inside the limit so the boundary is never rejected.
+        return self.now - timedelta(days=max(days - 1, 1)) if days > 0 else None
+
     def activity(self):
         previous = self.store.get("activity_until")
         start = parse_date(previous) - timedelta(days=2) if previous else self.now - timedelta(days=2)
+        floor = self.activity_floor()
+        if floor:
+            start = max(start, floor)
         while start < self.now:
             end = min(start + timedelta(days=90), self.now)
             self.activity_pages("activity", start, end)
@@ -186,6 +197,12 @@ class Collector:
     def activity_history(self):
         start = parse_date(self.store.get("activity_history_next", self.store.get("history_origin", self.store.get("history_next"))))
         target = parse_date(self.store.get("history_target"))
+        floor = self.activity_floor()
+        if floor and start < floor:
+            # Older events are not served on this plan; completions come from completed_history.
+            start = min(floor, target)
+            with self.store.db:
+                self.store.set("activity_history_next", start.isoformat())
         for _ in range(self.max_history_windows):
             if start >= target:
                 break
@@ -256,11 +273,13 @@ class Collector:
             # Inventory must finish before declaring a reconciliation cycle complete.
             inventories = [
                 ("archived_projects", "projects/archived", "projects"),
-                ("archived_sections", "sections/archived", "sections"),
                 ("workspace_users", "workspaces/users", "workspace_users"),
                 ("shared_labels", "labels/shared", "shared_labels"),
                 ("workspaces", "workspaces", "workspaces"),
             ]
+            with self.store.db:
+                # Replaced by per-project jobs; drop the old account-wide failure.
+                self.store.db.execute("DELETE FROM coverage WHERE source='archived_sections'")
             for source, path, collection in inventories:
                 self.optional(source, lambda s=source, p=path, c=collection: self.pages(s, p, c))
             self.optional("productivity_stats", self.stats)
@@ -274,7 +293,8 @@ class Collector:
             projects = [(identifier, value) for identifier, value, deleted, availability in self.store.records("projects") if not deleted]
             jobs = []
             for identifier, value in projects:
-                jobs.extend([["project_details", identifier], ["project_comments", identifier]])
+                jobs.extend([["project_details", identifier], ["project_comments", identifier],
+                             ["archived_sections", identifier]])
                 if value.get("is_shared"):
                     jobs.append(["collaborators", identifier])
             jobs.append(["task_inventory", ""])
@@ -299,6 +319,8 @@ class Collector:
                 action = lambda: self.full_project(identifier)
             elif kind == "task_details":
                 action = lambda: self.one_task(identifier)
+            elif kind == "archived_sections":
+                action = lambda: self.pages(source, "sections/archived", "sections", {"project_id": identifier})
             elif kind == "collaborators":
                 action = lambda: self.pages(source, f"projects/{quote(identifier, safe='')}/collaborators", "collaborators")
             else:

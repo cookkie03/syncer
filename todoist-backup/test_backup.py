@@ -232,6 +232,14 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.store.get("activity_history_next"), self.store.get("history_target"))
         self.assertEqual(len(self.store.records("activities")), 1)
 
+    def test_activity_requests_stay_inside_plan_limit(self):
+        self.client.sync_data["user_plan_limits"] = {"current": {"activity_log_limit": 7}}
+        self.ingest()
+        self.store.set("activity_until", (self.collector.now - timedelta(days=60)).isoformat())
+        self.collector.activity()
+        since = [params["date_from"] for path, params, _ in self.client.calls if path == "activities"]
+        self.assertEqual(since, [(self.collector.now - timedelta(days=6)).isoformat()])
+
     def test_archived_resources_and_comments_are_collected(self):
         self.ingest()
         self.client.page_routes["projects/archived"] = [{"results": [{"id": "archive", "is_archived": True}]}]
@@ -243,6 +251,7 @@ class StorageTests(unittest.TestCase):
         self.assertIn("archive", [r[0] for r in self.store.records("projects")])
         self.assertIn("archived-task", [r[0] for r in self.store.records("items")])
         self.assertIn("section", [r[0] for r in self.store.records("sections")])
+        self.assertIn(("sections/archived", {"project_id": "archive"}, None), self.client.calls)
         self.assertTrue(self.store.records("project_notes"))
 
     def test_daily_jobs_resume_on_temporary_failure(self):
