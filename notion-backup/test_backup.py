@@ -110,6 +110,25 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(downloader.call_args_list[1].args[0],fresh)
         self.assertTrue(result['files'])
 
+    def test_unrefreshable_link_is_reported_without_losing_the_export(self):
+        url='https://prod.s3.amazonaws.com/a/gone.png?X-Amz-Signature=old'
+        crawl=fixture('[image]('+url+')')
+        crawl.api=Mock()
+        crawl.markdown_for=Mock(return_value='removed')
+        downloader=Mock(side_effect=RuntimeError('Attachment download HTTP 403'))
+        result=b.snapshot(self.root,crawl,downloader=downloader)
+        self.assertTrue(any('prod.s3.amazonaws.com/a/gone.png' in w for w in result['warnings']))
+        self.assertFalse(any('X-Amz' in w for w in result['warnings']))
+
+    def test_many_unrefreshable_links_still_abort(self):
+        links=' '.join(f'[i](https://prod.s3.amazonaws.com/a/{n}.png?X-Amz-Signature=old)' for n in range(6))
+        crawl=fixture(links)
+        crawl.api=Mock()
+        crawl.markdown_for=Mock(return_value='removed')
+        downloader=Mock(side_effect=RuntimeError('Attachment download HTTP 403'))
+        with self.assertRaisesRegex(RuntimeError,'Too many'):
+            b.snapshot(self.root,crawl,downloader=downloader)
+
     def test_failed_last_run_changes_health_without_hiding_current(self):
         b.snapshot(self.root,fixture())
         self.assertTrue(b.health(self.root,60))

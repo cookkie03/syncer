@@ -638,14 +638,27 @@ def snapshot(root, crawl, *, retention=1, downloader=None, max_file_bytes=536870
             content = downloader(url, max_file_bytes)
             temporary_asset.write_bytes(content)
             return hashlib.sha256(content).hexdigest(), len(content)
+        lost = []
         for url in sorted(urls):
             try:
                 digest, size = fetch_asset(url)
             except RuntimeError as exc:
                 if "HTTP 403" not in str(exc):
                     raise
-                fresh_url = refreshed_file_url(crawl, url)
-                digest, size = fetch_asset(fresh_url)
+                try:
+                    digest, size = fetch_asset(refreshed_file_url(crawl, url))
+                except RuntimeError as retry:
+                    if "Unable to refresh" not in str(retry) and "HTTP 403" not in str(retry):
+                        raise
+                    # A dead link (e.g. a signed URL pasted into a page) must not discard
+                    # hours of export; many of them still mean something is broken.
+                    target = urlparse(url)
+                    lost.append(f"{target.hostname}{target.path}")
+                    log.warning("Attachment not downloaded: %s", lost[-1])
+                    if len(lost) > max(5, len(urls) // 100):
+                        raise RuntimeError("Too many expired attachment URLs; nothing published")
+                    crawl.warnings.append(f"Attachment not downloaded, expired link could not be refreshed: {lost[-1]}")
+                    continue
             suffix = Path(urlparse(url).path).suffix
             if not re.fullmatch(r"\.[a-zA-Z0-9]{1,10}", suffix):
                 suffix = ""
